@@ -590,6 +590,13 @@ public class ClanCommand implements CommandExecutor, TabCompleter {
             return;
         }
 
+        long remMs = plugin.getClanManager().tryConsumeRoleChangeCooldownMs(player.getUniqueId());
+        if (remMs > 0L) {
+            long secs = Math.max(1L, (remMs + 999L) / 1000L);
+            player.sendMessage(ColorUtil.color(prefix + "&cAguarde &e" + secs + "s &cpara alterar cargos novamente."));
+            return;
+        }
+
         plugin.getClanManager().setRole(clan, member.getUuid(), next, player.getUniqueId());
         player.sendMessage(ColorUtil.color(prefix + plugin.getMessages().getString("clan.role-promoted", "")
                 .replace("{player}", member.getLastKnownName())
@@ -626,6 +633,13 @@ public class ClanCommand implements CommandExecutor, TabCompleter {
         ClanRole viewerRole = clan.getRole(player.getUniqueId());
         if (!clan.isLeader(player.getUniqueId()) && (viewerRole == null || viewerRole.getPriority() <= member.getRole().getPriority())) {
             player.sendMessage(ColorUtil.color(prefix + plugin.getMessages().getString("clan.cannot-kick-higher", "")));
+            return;
+        }
+
+        long remMs = plugin.getClanManager().tryConsumeRoleChangeCooldownMs(player.getUniqueId());
+        if (remMs > 0L) {
+            long secs = Math.max(1L, (remMs + 999L) / 1000L);
+            player.sendMessage(ColorUtil.color(prefix + "&cAguarde &e" + secs + "s &cpara alterar cargos novamente."));
             return;
         }
 

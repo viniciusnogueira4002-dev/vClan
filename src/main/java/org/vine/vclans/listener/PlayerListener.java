@@ -98,6 +98,7 @@ public class PlayerListener implements Listener {
 
         // Liberar referências de memória no quit
         killCooldowns.remove(uuid);
+        plugin.getClanManager().clearRoleChangeCooldown(uuid);
         plugin.getFriendlyFireManager().removeAttacker(uuid);
         if (plugin.getBankUpgradeManager() != null) {
             plugin.getBankUpgradeManager().clearCooldown(uuid);

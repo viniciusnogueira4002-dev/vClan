@@ -31,7 +31,7 @@ clan:
     max-length: 64
     default: 'Um novo clã lendário da Rede Eclypse.'
   max-members: 20
-  creation-cost: 0.0 # Custo em moedas (Vault). Se 0, a criação é gratuita.
+  creation-cost: 150000.0 # Custo em moedas (Vault). Se 0, a criação é gratuita.
   leave-cooldown-seconds: 3600 # 1 hora de cooldown para entrar em outro clã após sair
   invite-timeout-seconds: 60 # Duração de validade de um convite enviado
 
@@ -95,7 +95,7 @@ nametag:
   #   %vclans_sigla%    -> Ex: STF (apenas a sigla crua)
   #   %vclans_sigla_colorida% -> Ex: STF com a cor do clã
   #   %vclans_tag_colored%    -> Ex: STF colorido
-  use-vanilla-teams: true
+  use-vanilla-teams: false
   # Formato que aparece antes do nome acima da cabeça (exemplo: [STF] Nome ou STF Nome)
   prefix-format: "&8[{color}{tag}&8] &r"
 

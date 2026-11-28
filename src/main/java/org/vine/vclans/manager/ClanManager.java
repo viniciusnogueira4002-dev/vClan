@@ -27,6 +27,9 @@ public class ClanManager {
 
     // Cooldown para entrar em outro clã após sair
     private final Map<UUID, Instant> leaveCooldowns = new ConcurrentHashMap<>();
+    // Cooldown para promover/rebaixar cargos (evita spam de cliques/comandos)
+    private static final long ROLE_CHANGE_COOLDOWN_MS = 3000L;
+    private final Map<UUID, Long> roleChangeCooldowns = new ConcurrentHashMap<>();
     // Propostas de aliança pendentes (fromClanId:toClanId -> expiração)
     private final Map<String, Instant> pendingAllianceProposals = new ConcurrentHashMap<>();
 
@@ -52,7 +55,9 @@ public class ClanManager {
         // Limpar cooldowns de saída e propostas de aliança expiradas a cada 5 minutos
         Bukkit.getScheduler().runTaskTimer(plugin, () -> {
             Instant now = Instant.now();
+            long nowMs = System.currentTimeMillis();
             leaveCooldowns.entrySet().removeIf(entry -> now.isAfter(entry.getValue()));
+            roleChangeCooldowns.entrySet().removeIf(entry -> (nowMs - entry.getValue()) >= ROLE_CHANGE_COOLDOWN_MS);
             pendingAllianceProposals.entrySet().removeIf(entry -> now.isAfter(entry.getValue()));
         }, 6000L, 6000L);
     }
@@ -398,6 +403,26 @@ public class ClanManager {
         Instant exp = leaveCooldowns.get(playerUuid);
         if (exp == null) return 0;
         return Math.max(0, exp.getEpochSecond() - Instant.now().getEpochSecond());
+    }
+
+    public long tryConsumeRoleChangeCooldownMs(UUID actorUuid) {
+        if (actorUuid == null) return 0L;
+        long now = System.currentTimeMillis();
+        Long last = roleChangeCooldowns.get(actorUuid);
+        if (last != null) {
+            long elapsed = now - last;
+            if (elapsed < ROLE_CHANGE_COOLDOWN_MS) {
+                return ROLE_CHANGE_COOLDOWN_MS - elapsed;
+            }
+        }
+        roleChangeCooldowns.put(actorUuid, now);
+        return 0L;
+    }
+
+    public void clearRoleChangeCooldown(UUID actorUuid) {
+        if (actorUuid != null) {
+            roleChangeCooldowns.remove(actorUuid);
+        }
     }
 
     public List<Clan> getTopClansByPoints(int limit) {

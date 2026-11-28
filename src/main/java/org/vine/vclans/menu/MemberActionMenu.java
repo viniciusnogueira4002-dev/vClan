@@ -52,6 +52,7 @@ public class MemberActionMenu extends Menu {
                       (canPromote && eligibleForPromotion) ? "&eClique para promover este guerreiro!" : "&cVocê não pode promover para este cargo.")
                 .build(), e -> {
             if (canPromote && eligibleForPromotion) {
+                if (!consumeRoleChangeCooldownOrNotify()) return;
                 plugin.getClanManager().setRole(clan, target.getUuid(), higherRole, player.getUniqueId());
                 player.sendMessage(ColorUtil.color(plugin.getMessages().getString("prefix", "") +
                         plugin.getMessages().getString("clan.role-promoted", "")
@@ -76,6 +77,7 @@ public class MemberActionMenu extends Menu {
                       (canDemote && eligibleForDemotion) ? "&eClique para rebaixar este membro!" : "&cVocê não pode rebaixar este membro.")
                 .build(), e -> {
             if (canDemote && eligibleForDemotion) {
+                if (!consumeRoleChangeCooldownOrNotify()) return;
                 plugin.getClanManager().setRole(clan, target.getUuid(), lowerRole, player.getUniqueId());
                 player.sendMessage(ColorUtil.color(plugin.getMessages().getString("prefix", "") +
                         plugin.getMessages().getString("clan.role-demoted", "")
@@ -135,6 +137,20 @@ public class MemberActionMenu extends Menu {
                 .name("&cVoltar")
                 .lore("&7Retornar à lista de membros.")
                 .build(), e -> new MembersMenu(player, plugin, clan, 0).open());
+    }
+
+    private boolean consumeRoleChangeCooldownOrNotify() {
+        long remMs = plugin.getClanManager().tryConsumeRoleChangeCooldownMs(player.getUniqueId());
+        if (remMs <= 0L) {
+            return true;
+        }
+        long secs = Math.max(1L, (remMs + 999L) / 1000L);
+        String prefix = plugin.getMessages().getString("prefix", "");
+        player.sendMessage(ColorUtil.color(prefix + "&cAguarde &e" + secs + "s &cpara alterar cargos novamente."));
+        try {
+            player.playSound(player.getLocation(), Sound.ENTITY_VILLAGER_NO, 0.8f, 1.0f);
+        } catch (Exception ignored) {}
+        return false;
     }
 }
 
