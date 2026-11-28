@@ -13,6 +13,7 @@ import org.vine.vclans.VClans;
 import org.vine.vclans.model.Clan;
 import org.vine.vclans.model.ClanMember;
 import org.vine.vclans.util.ColorUtil;
+import org.vine.vclans.util.TimeUtil;
 
 import java.io.File;
 import java.io.IOException;
@@ -141,6 +142,8 @@ public class SeasonWarManager {
         this.schedulerTask = Bukkit.getScheduler().runTaskTimer(plugin, () -> {
             if (!enabled) return;
 
+            checkExpiredWarBoosters();
+
             boolean scheduledNow = isInsideScheduledWindow();
             if (scheduledNow != lastScheduledDoubleState) {
                 lastScheduledDoubleState = scheduledNow;
@@ -153,7 +156,24 @@ public class SeasonWarManager {
             }
 
             checkAutoSeasonClose();
-        }, 20L * 30, 20L * 60);
+        }, 20L * 30, 20L * 30);
+    }
+
+    private void checkExpiredWarBoosters() {
+        long now = System.currentTimeMillis();
+        String prefix = plugin.getMessages().getString("prefix", "");
+        for (Clan clan : plugin.getClanManager().getAllClans()) {
+            long until = clan.getWarBoosterExpiresAt();
+            if (until > 0L && until <= now) {
+                double oldMult = clan.getWarBoosterMultiplier();
+                clan.clearWarBooster();
+                Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> plugin.getRepository().saveEconomy(clan));
+                if (oldMult > 1.0) {
+                    clan.broadcast(prefix + "&#FFAA00&l[BOOSTER DE GUERRA] &cO Booster &e"
+                            + TimeUtil.formatMultiplier(oldMult) + " &cde Pontos de Guerra do clã expirou.");
+                }
+            }
+        }
     }
 
     private void checkAutoSeasonClose() {
@@ -264,7 +284,8 @@ public class SeasonWarManager {
 
         double clanFactor = plugin.getBankUpgradeManager().getWarMultiplierFactor(clan);
         double peakFactor = isDoublePointsActive() ? 2.0 : 1.0;
-        int finalPoints = Math.max(1, (int) Math.round(basePoints * clanFactor * peakFactor));
+        double boosterFactor = clan.getActiveWarBoosterMultiplier();
+        int finalPoints = Math.max(1, (int) Math.round(basePoints * clanFactor * peakFactor * boosterFactor));
 
         clan.addSeasonWarPoints(finalPoints);
         ClanMember member = contributor != null ? clan.getMember(contributor.getUniqueId()) : null;
@@ -286,6 +307,110 @@ public class SeasonWarManager {
 
     public void invalidateCache() {
         cachedTopWar = null;
+    }
+
+    public Clan resolveClanByNameOrTag(String rawInput) {
+        if (rawInput == null) return null;
+        String clean = ColorUtil.strip(rawInput).trim();
+        if (clean.isEmpty()) return null;
+
+        Clan byName = plugin.getClanManager().getClanByName(clean);
+        if (byName != null) {
+            return byName;
+        }
+
+        if (clean.startsWith("[") && clean.endsWith("]") && clean.length() > 2) {
+            clean = clean.substring(1, clean.length() - 1).trim();
+        }
+        return clean.isEmpty() ? null : plugin.getClanManager().getClanByTag(clean);
+    }
+
+    public void addClanWarBooster(Clan clan, long durationMs, double multiplier, String actorName, UUID actorUuid) {
+        applyClanWarBooster(clan, durationMs, multiplier, true, actorName, actorUuid);
+    }
+
+    public void setClanWarBooster(Clan clan, long durationMs, double multiplier, String actorName, UUID actorUuid) {
+        applyClanWarBooster(clan, durationMs, multiplier, false, actorName, actorUuid);
+    }
+
+    private void applyClanWarBooster(Clan clan, long durationMs, double multiplier, boolean extendIfActive, String actorName, UUID actorUuid) {
+        if (clan == null || durationMs <= 0L || multiplier <= 1.0) {
+            return;
+        }
+        long now = System.currentTimeMillis();
+        boolean wasActive = extendIfActive && clan.hasActiveWarBooster();
+        long baseTime = wasActive ? clan.getWarBoosterExpiresAt() : now;
+        long newExpiresAt = (Long.MAX_VALUE - durationMs < baseTime) ? Long.MAX_VALUE : (baseTime + durationMs);
+        double appliedMult = wasActive ? Math.max(clan.getWarBoosterMultiplier(), multiplier) : multiplier;
+
+        clan.setWarBooster(appliedMult, newExpiresAt);
+
+        String multText = TimeUtil.formatMultiplier(appliedMult);
+        String appliedDurationText = TimeUtil.formatDuration(Math.max(1L, durationMs / 1000L));
+        String totalRemainingText = TimeUtil.formatDuration(clan.getWarBoosterRemainingSeconds());
+        String source = (actorName == null || actorName.isBlank()) ? "Console" : actorName;
+        String actionLabel = wasActive ? "Estendido" : (extendIfActive ? "Ativado" : "Definido");
+
+        clan.addLog(actorUuid, "Booster de Guerra " + multText + " (" + actionLabel + ": " + appliedDurationText + ") por " + source);
+
+        Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> plugin.getRepository().saveEconomy(clan));
+
+        String prefix = plugin.getMessages().getString("prefix", "");
+        Bukkit.broadcastMessage(ColorUtil.color(prefix + "&#FFAA00&l[BOOSTER DE GUERRA] &fO clã &e"
+                + clan.getName() + " &8[" + clan.getTagColor() + clan.getTag()
+                + "&8] &festá com &#55FF55" + multText + " Pontos de Guerra &fativo! &7(Restante: &e" + totalRemainingText + "&7)"));
+
+        if (plugin.getDiscordWebhookHook() != null) {
+            plugin.getDiscordWebhookHook().logWarBooster(
+                    actionLabel,
+                    clan.getName(),
+                    clan.getTag(),
+                    source,
+                    actorUuid,
+                    multText,
+                    appliedDurationText,
+                    totalRemainingText
+            );
+        }
+    }
+
+    public boolean removeClanWarBooster(Clan clan, String actorName, UUID actorUuid) {
+        if (clan == null || (!clan.hasActiveWarBooster() && clan.getWarBoosterExpiresAt() <= 0L)) {
+            return false;
+        }
+        double prevMult = clan.getWarBoosterMultiplier();
+        clan.clearWarBooster();
+        String source = (actorName == null || actorName.isBlank()) ? "Console" : actorName;
+        String multText = TimeUtil.formatMultiplier(prevMult);
+
+        clan.addLog(actorUuid, "Booster de Guerra " + multText + " removido por " + source);
+        Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> plugin.getRepository().saveEconomy(clan));
+
+        String prefix = plugin.getMessages().getString("prefix", "");
+        clan.broadcast(prefix + "&#FFAA00&l[BOOSTER DE GUERRA] &cO Booster &e"
+                + multText + " &cde Pontos de Guerra do clã foi encerrado por &f" + source + "&c.");
+
+        if (plugin.getDiscordWebhookHook() != null) {
+            plugin.getDiscordWebhookHook().logWarBooster(
+                    "Removido",
+                    clan.getName(),
+                    clan.getTag(),
+                    source,
+                    actorUuid,
+                    multText,
+                    "0s",
+                    "0s"
+            );
+        }
+        return true;
+    }
+
+    public List<Clan> getActiveBoosterClans() {
+        return plugin.getClanManager().getAllClans().stream()
+                .filter(Clan::hasActiveWarBooster)
+                .sorted(Comparator.comparingLong(Clan::getWarBoosterRemainingSeconds).reversed()
+                        .thenComparing(Clan::getName))
+                .collect(Collectors.toList());
     }
 
     public List<Clan> getTopSeasonClans(int limit) {

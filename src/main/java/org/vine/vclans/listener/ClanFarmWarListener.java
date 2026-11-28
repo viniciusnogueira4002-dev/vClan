@@ -18,6 +18,7 @@ import org.vine.vclans.VClans;
 import org.vine.vclans.model.Clan;
 import org.vine.vclans.model.ClanUpgrades.UpgradeType;
 import org.vine.vclans.util.ColorUtil;
+import org.vine.vclans.util.TimeUtil;
 
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -79,7 +80,10 @@ public class ClanFarmWarListener implements Listener {
 
         int gained = plugin.getSeasonWarManager().addWarPoints(clan, player, basePoints, "Bloco: " + block.getType().name());
         if (gained > 0 && plugin.getConfig().getBoolean("farm-rewards.actionbar-enabled", true)) {
-            sendActionBar(player, "&#FFAA00+" + gained + " Pontos de Guerra &8(&7Mineração&8)");
+            String boosterNote = clan.hasActiveWarBooster()
+                    ? " &8(&#55FF55" + TimeUtil.formatMultiplier(clan.getActiveWarBoosterMultiplier()) + " Booster&8)"
+                    : "";
+            sendActionBar(player, "&#FFAA00+" + gained + " Pontos de Guerra &8(&7Mineração&8)" + boosterNote);
         }
     }
 
@@ -153,6 +157,9 @@ public class ClanFarmWarListener implements Listener {
             if (gainedWarPts > 0) {
                 if (bar.length() > 0) bar.append(" &7| ");
                 bar.append("&#FFAA00+").append(gainedWarPts).append(" Guerra");
+                if (clan.hasActiveWarBooster()) {
+                    bar.append(" &8(&#55FF55").append(TimeUtil.formatMultiplier(clan.getActiveWarBoosterMultiplier())).append(" Booster&8)");
+                }
             }
             sendActionBar(killer, bar.toString());
         }

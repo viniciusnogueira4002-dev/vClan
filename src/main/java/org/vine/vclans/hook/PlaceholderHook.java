@@ -5,6 +5,7 @@ import org.vine.vclans.model.Clan;
 import org.vine.vclans.model.ClanMember;
 import org.vine.vclans.model.ClanRole;
 import org.vine.vclans.model.ClanUpgrades.UpgradeType;
+import org.vine.vclans.util.TimeUtil;
 import me.clip.placeholderapi.expansion.PlaceholderExpansion;
 import org.bukkit.OfflinePlayer;
 import org.jetbrains.annotations.NotNull;
@@ -101,11 +102,12 @@ public class PlaceholderHook extends PlaceholderExpansion {
 
         if (clan == null) {
             return switch (params.toLowerCase()) {
-                case "has_clan" -> "false";
+                case "has_clan", "war_booster_active" -> "false";
                 case "prefix" -> plugin.getConfig().getString("chat.no-clan-tag", "");
-                case "tag", "tag_colored", "tag_formatted", "chat_prefix", "nametag", "head", "tag_head", "abovename", "sigla", "sigla_colorida", "name", "role", "role_prefix", "leader", "badge", "badge_rank" -> "";
+                case "tag", "tag_colored", "tag_formatted", "chat_prefix", "nametag", "head", "tag_head", "abovename", "sigla", "sigla_colorida", "name", "role", "role_prefix", "leader", "badge", "badge_rank", "war_booster_time" -> "";
                 case "points", "kills", "deaths", "members_count", "duel_wins", "duel_losses", "war_wins", "war_losses",
-                        "bank_tp", "season_war_points", "badge_tier" -> "0";
+                        "bank_tp", "season_war_points", "badge_tier", "war_booster_seconds" -> "0";
+                case "war_booster_mult" -> "1x";
                 case "bank_money" -> "0.00";
                 case "mult_tp", "mult_money", "mult_war" -> "0%";
                 case "kdr" -> "0.00";
@@ -164,6 +166,10 @@ public class PlaceholderHook extends PlaceholderExpansion {
             case "mult_money" -> Math.round(plugin.getBankUpgradeManager().getBonusValue(UpgradeType.MONEY_MULTIPLIER, clan.getUpgrades().getMoneyMultiplierLevel())) + "%";
             case "mult_war" -> Math.round(plugin.getBankUpgradeManager().getBonusValue(UpgradeType.WAR_MULTIPLIER, clan.getUpgrades().getWarMultiplierLevel())) + "%";
             case "season_war_points" -> String.valueOf(clan.getSeasonWarPoints());
+            case "war_booster_active" -> String.valueOf(clan.hasActiveWarBooster());
+            case "war_booster_mult" -> TimeUtil.formatMultiplier(clan.getActiveWarBoosterMultiplier());
+            case "war_booster_time" -> clan.hasActiveWarBooster() ? TimeUtil.formatDuration(clan.getWarBoosterRemainingSeconds()) : "";
+            case "war_booster_seconds" -> String.valueOf(clan.getWarBoosterRemainingSeconds());
             case "duel_wins" -> String.valueOf(clan.getStats().getDuelWins());
             case "duel_losses" -> String.valueOf(clan.getStats().getDuelLosses());
             case "war_wins" -> String.valueOf(clan.getStats().getWarWins());

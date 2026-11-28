@@ -36,13 +36,27 @@ public class ClanCommand implements CommandExecutor, TabCompleter {
     @Override
     public boolean onCommand(@NotNull CommandSender sender, @NotNull Command command, @NotNull String label, @NotNull String[] args) {
         if (!(sender instanceof Player player)) {
+            String consolePrefix = plugin.getMessages().getString("prefix", "");
             if (args.length > 0 && args[0].equalsIgnoreCase("reload")) {
                 plugin.reloadAll();
-                sender.sendMessage(ColorUtil.color(plugin.getMessages().getString("prefix", "") +
+                sender.sendMessage(ColorUtil.color(consolePrefix +
                         plugin.getMessages().getString("general.config-reloaded", "")));
                 return true;
             }
-            sender.sendMessage(ColorUtil.color(plugin.getMessages().getString("prefix", "") +
+            if (args.length >= 1 && args[0].equalsIgnoreCase("booster")) {
+                handleAdminBooster(sender, args, 1, consolePrefix);
+                return true;
+            }
+            if (args.length >= 2 && args[0].equalsIgnoreCase("admin") && args[1].equalsIgnoreCase("booster")) {
+                handleAdminBooster(sender, args, 2, consolePrefix);
+                return true;
+            }
+            if (args.length >= 2 && args[0].equalsIgnoreCase("admin") && args[1].equalsIgnoreCase("guerra2x")) {
+                boolean active = plugin.getSeasonWarManager().toggleManualDoublePoints();
+                sender.sendMessage(ColorUtil.color(consolePrefix + "&#FFAA00Bônus 2x da Guerra agora está: " + (active ? "&#55FF55ATIVADO" : "&cDESATIVADO")));
+                return true;
+            }
+            sender.sendMessage(ColorUtil.color(consolePrefix +
                     plugin.getMessages().getString("general.only-players", "")));
             return true;
         }
@@ -149,6 +163,11 @@ public class ClanCommand implements CommandExecutor, TabCompleter {
 
             case "guerra", "war" -> {
                 handleWar(player, args, prefix);
+                return true;
+            }
+
+            case "booster" -> {
+                handleBoosterInfo(player, args, prefix);
                 return true;
             }
 
@@ -326,6 +345,10 @@ public class ClanCommand implements CommandExecutor, TabCompleter {
         player.sendMessage(ColorUtil.color(" &7Membros: &a" + clan.getMembersCount() + "/" + plugin.getBankUpgradeManager().getMaxMembers(clan)));
         player.sendMessage(ColorUtil.color(" &7Banco: &b" + clan.getBank().getTp() + " TP &8| &a$" + String.format(Locale.US, "%.2f", clan.getBank().getMoney())));
         player.sendMessage(ColorUtil.color(" &7Guerra (Temporada): &#FF5555" + clan.getSeasonWarPoints() + " pts"));
+        if (clan.hasActiveWarBooster()) {
+            player.sendMessage(ColorUtil.color(" &7Booster de Guerra: &#55FF55" + TimeUtil.formatMultiplier(clan.getActiveWarBoosterMultiplier())
+                    + " &7(Restante: &e" + TimeUtil.formatDuration(clan.getWarBoosterRemainingSeconds()) + "&7)"));
+        }
         player.sendMessage(ColorUtil.color(" &7Pontos: &#FFAA00" + clan.getStats().getPoints() + " &8| &7KDR: &#55FFFF" + clan.getStats().getFormattedKdr()));
         player.sendMessage(ColorUtil.color(" &7Duelos: &#55FF55" + clan.getStats().getDuelWins() + "V &7/ &#FF5555" + clan.getStats().getDuelLosses() + "D"));
         player.sendMessage(ColorUtil.color(" &7Guerras: &#55FF55" + clan.getStats().getWarWins() + "V &7/ &#FF5555" + clan.getStats().getWarLosses() + "D"));
@@ -900,8 +923,11 @@ public class ClanCommand implements CommandExecutor, TabCompleter {
             } else {
                 for (int i = 0; i < top.size(); i++) {
                     Clan c = top.get(i);
+                    String boosterTag = c.hasActiveWarBooster()
+                            ? " &#55FF55[" + TimeUtil.formatMultiplier(c.getActiveWarBoosterMultiplier()) + "]"
+                            : "";
                     player.sendMessage(ColorUtil.color(" &e#" + (i + 1) + " &f" + c.getName()
-                            + " &8[" + c.getTagColor() + c.getTag() + "&8] &7- &#FFAA00" + c.getSeasonWarPoints() + " pts"));
+                            + " &8[" + c.getTagColor() + c.getTag() + "&8]" + boosterTag + " &7- &#FFAA00" + c.getSeasonWarPoints() + " pts"));
                 }
             }
             player.sendMessage(ColorUtil.color("&8&m----------------------------------------"));
@@ -1173,6 +1199,11 @@ public class ClanCommand implements CommandExecutor, TabCompleter {
             return;
         }
 
+        if (args.length >= 2 && args[1].equalsIgnoreCase("booster")) {
+            handleAdminBooster(player, args, 2, prefix);
+            return;
+        }
+
         if (args.length >= 2 && args[1].equalsIgnoreCase("encerrartemporada")) {
             plugin.getSeasonWarManager().endSeasonAndReward();
             player.sendMessage(ColorUtil.color(prefix + "&#55FF55Temporada de Guerra encerrada e premiada com sucesso!"));
@@ -1182,6 +1213,157 @@ public class ClanCommand implements CommandExecutor, TabCompleter {
         if (!plugin.getBankUpgradeManager().openClanModUi(player, BankUpgradeManager.TAB_ADMIN)) {
             new AdminMenu(player, plugin, 0).open();
         }
+    }
+
+    private static final Set<String> BOOSTER_ADMIN_ACTIONS = Set.of(
+            "add", "set", "remove", "remover", "clear", "del", "status", "info", "list", "listar"
+    );
+
+    private void handleBoosterInfo(Player player, String[] args, String prefix) {
+        if (args.length >= 2 && BOOSTER_ADMIN_ACTIONS.contains(args[1].toLowerCase(Locale.ROOT))) {
+            handleAdminBooster(player, args, 1, prefix);
+            return;
+        }
+
+        Clan clan;
+        if (args.length >= 2) {
+            clan = plugin.getSeasonWarManager().resolveClanByNameOrTag(args[1]);
+            if (clan == null) {
+                player.sendMessage(ColorUtil.color(prefix + plugin.getMessages().getString("general.clan-not-found", "")));
+                return;
+            }
+        } else {
+            clan = plugin.getClanManager().getClanByPlayer(player);
+            if (clan == null) {
+                player.sendMessage(ColorUtil.color(prefix + plugin.getMessages().getString("general.not-in-clan", "")));
+                return;
+            }
+        }
+
+        player.sendMessage(ColorUtil.color("&8&m----------------------------------------"));
+        player.sendMessage(ColorUtil.color(" &#FFAA00&lBOOSTER DE GUERRA &8• " + clan.getName() + " &8[" + clan.getTagColor() + clan.getTag() + "&8]"));
+        if (clan.hasActiveWarBooster()) {
+            player.sendMessage(ColorUtil.color(" &7Status: &#55FF55ATIVO (" + TimeUtil.formatMultiplier(clan.getActiveWarBoosterMultiplier()) + ")"));
+            player.sendMessage(ColorUtil.color(" &7Tempo restante: &e" + TimeUtil.formatDuration(clan.getWarBoosterRemainingSeconds())));
+        } else {
+            player.sendMessage(ColorUtil.color(" &7Status: &cInativo &7(1x)"));
+        }
+        player.sendMessage(ColorUtil.color(" &7Horário de Pico 2x global: "
+                + (plugin.getSeasonWarManager().isDoublePointsActive() ? "&#55FF55ATIVO" : "&7Inativo")));
+        player.sendMessage(ColorUtil.color("&8&m----------------------------------------"));
+    }
+
+    private void handleAdminBooster(CommandSender sender, String[] args, int actionIdx, String prefix) {
+        if (sender instanceof Player player
+                && !player.hasPermission("vclans.admin")
+                && !player.hasPermission("eclypseclans.admin")) {
+            player.sendMessage(ColorUtil.color(prefix + plugin.getMessages().getString("general.no-permission", "")));
+            return;
+        }
+
+        var warMgr = plugin.getSeasonWarManager();
+        if (args.length <= actionIdx) {
+            sendAdminBoosterUsage(sender, prefix);
+            return;
+        }
+
+        String action = args[actionIdx].toLowerCase(Locale.ROOT);
+        if (action.equals("list") || action.equals("listar")) {
+            List<Clan> activeClans = warMgr.getActiveBoosterClans();
+            sender.sendMessage(ColorUtil.color("&8&m----------------------------------------"));
+            sender.sendMessage(ColorUtil.color(" &#FFAA00&lBOOSTERS DE GUERRA ATIVOS (" + activeClans.size() + ")"));
+            if (activeClans.isEmpty()) {
+                sender.sendMessage(ColorUtil.color(" &7Nenhum clã possui Booster de Guerra ativo no momento."));
+            } else {
+                for (Clan c : activeClans) {
+                    sender.sendMessage(ColorUtil.color(" &8» &e" + c.getName() + " &8[" + c.getTagColor() + c.getTag()
+                            + "&8] &7- &#55FF55" + TimeUtil.formatMultiplier(c.getActiveWarBoosterMultiplier())
+                            + " &7(Restante: &e" + TimeUtil.formatDuration(c.getWarBoosterRemainingSeconds()) + "&7)"));
+                }
+            }
+            sender.sendMessage(ColorUtil.color("&8&m----------------------------------------"));
+            return;
+        }
+
+        int clanIdx = actionIdx + 1;
+        int timeIdx = actionIdx + 2;
+        int multIdx = actionIdx + 3;
+
+        if (args.length <= clanIdx) {
+            sendAdminBoosterUsage(sender, prefix);
+            return;
+        }
+
+        Clan target = warMgr.resolveClanByNameOrTag(args[clanIdx]);
+        if (target == null) {
+            sender.sendMessage(ColorUtil.color(prefix + "&cClã não encontrado pelo nome ou tag: &e" + args[clanIdx]));
+            return;
+        }
+
+        String actorName = (sender instanceof Player p) ? p.getName() : "Console";
+        UUID actorUuid = (sender instanceof Player p) ? p.getUniqueId() : null;
+
+        switch (action) {
+            case "status", "info" -> {
+                if (target.hasActiveWarBooster()) {
+                    sender.sendMessage(ColorUtil.color(prefix + "&#FFAA00Booster de &e" + target.getName()
+                            + " &8[" + target.getTagColor() + target.getTag() + "&8]: &#55FF55"
+                            + TimeUtil.formatMultiplier(target.getActiveWarBoosterMultiplier())
+                            + " &7(Restante: &e" + TimeUtil.formatDuration(target.getWarBoosterRemainingSeconds()) + "&7)"));
+                } else {
+                    sender.sendMessage(ColorUtil.color(prefix + "&7O clã &e" + target.getName()
+                            + " &8[" + target.getTagColor() + target.getTag() + "&8] &7não possui Booster ativo."));
+                }
+            }
+            case "remove", "remover", "clear", "del" -> {
+                if (warMgr.removeClanWarBooster(target, actorName, actorUuid)) {
+                    sender.sendMessage(ColorUtil.color(prefix + "&#55FF55Booster de Guerra removido do clã &e"
+                            + target.getName() + " &8[" + target.getTagColor() + target.getTag() + "&8]&#55FF55."));
+                } else {
+                    sender.sendMessage(ColorUtil.color(prefix + "&eO clã &f" + target.getName() + " &enão possui Booster ativo."));
+                }
+            }
+            case "add", "set" -> {
+                if (args.length <= timeIdx) {
+                    sender.sendMessage(ColorUtil.color(prefix + "&cUso: /clan booster " + action + " <clan> <tempo> [multiplicador] &7(ex: 2h)"));
+                    return;
+                }
+                long durationMs = TimeUtil.parseDurationMillis(args[timeIdx]);
+                if (durationMs <= 0L) {
+                    sender.sendMessage(ColorUtil.color(prefix + "&cTempo inválido! Exemplos: &e30m&c, &e2h&c, &e1d&c, &e1h30m &cou &e2 &c(em horas)."));
+                    return;
+                }
+                double multiplier = 2.0;
+                if (args.length > multIdx) {
+                    multiplier = TimeUtil.parseMultiplier(args[multIdx]);
+                    if (multiplier <= 1.0) {
+                        sender.sendMessage(ColorUtil.color(prefix + "&cMultiplicador inválido! Use um valor entre &e1.1x &ce &e10x &c(ex: &e2x&c)."));
+                        return;
+                    }
+                }
+
+                if (action.equals("add")) {
+                    warMgr.addClanWarBooster(target, durationMs, multiplier, actorName, actorUuid);
+                } else {
+                    warMgr.setClanWarBooster(target, durationMs, multiplier, actorName, actorUuid);
+                }
+
+                sender.sendMessage(ColorUtil.color(prefix + "&#55FF55Booster &e" + TimeUtil.formatMultiplier(target.getActiveWarBoosterMultiplier())
+                        + " &#55FF55aplicado em &e" + target.getName() + " &8[" + target.getTagColor() + target.getTag()
+                        + "&8] &#55FF55(Restante total: &e" + TimeUtil.formatDuration(target.getWarBoosterRemainingSeconds()) + "&#55FF55)."));
+            }
+            default -> sendAdminBoosterUsage(sender, prefix);
+        }
+    }
+
+    private void sendAdminBoosterUsage(CommandSender sender, String prefix) {
+        sender.sendMessage(ColorUtil.color(prefix + "&6Gerenciamento de Booster de Pontos de Guerra:"));
+        sender.sendMessage(ColorUtil.color("&e/clan booster add <clan> <tempo> [mult] &7- Adiciona/soma tempo pelo nome do clã (ou tag, padrão 2x)"));
+        sender.sendMessage(ColorUtil.color("&e/clan booster set <clan> <tempo> [mult] &7- Define/sobrescreve o booster"));
+        sender.sendMessage(ColorUtil.color("&e/clan booster remove <clan> &7- Remove o booster ativo"));
+        sender.sendMessage(ColorUtil.color("&e/clan booster status <clan> &7- Consulta o booster do clã"));
+        sender.sendMessage(ColorUtil.color("&e/clan booster list &7- Lista todos os boosters ativos"));
+        sender.sendMessage(ColorUtil.color("&7Obs: também funciona com &f/clan admin booster ... &7| Formatos de tempo: &f2 &7(horas), &f30m&7, &f2h&7, &f1d&7, &f1h30m"));
     }
 
     private void handleFriendlyFireToggle(Player player, String prefix) {
@@ -1227,7 +1409,7 @@ public class ClanCommand implements CommandExecutor, TabCompleter {
     @Override
     public List<String> onTabComplete(@NotNull CommandSender sender, @NotNull Command command, @NotNull String alias, @NotNull String[] args) {
         if (args.length == 1) {
-            List<String> list = Arrays.asList("criar", "info", "banco", "upgrade", "config", "convidar", "aceitar", "recusar", "sair", "expulsar", "promover", "rebaixar", "lider", "tag", "descricao", "top", "duelo", "desafiar", "alianca", "guerra", "convites", "ff", "fogoamigo", "chat", "evento", "menu");
+            List<String> list = Arrays.asList("criar", "info", "banco", "upgrade", "config", "convidar", "aceitar", "recusar", "sair", "expulsar", "promover", "rebaixar", "lider", "tag", "descricao", "top", "duelo", "desafiar", "alianca", "guerra", "booster", "convites", "ff", "fogoamigo", "chat", "evento", "menu");
             return list.stream().filter(s -> s.startsWith(args[0].toLowerCase())).collect(Collectors.toList());
         }
 
@@ -1240,6 +1422,9 @@ public class ClanCommand implements CommandExecutor, TabCompleter {
             if (sub.equals("aceitar") || sub.equals("recusar") || sub.equals("info") || sub.equals("desafiar")) {
                 return plugin.getClanManager().getAllClans().stream().map(Clan::getTag)
                         .filter(t -> t.toLowerCase().startsWith(args[1].toLowerCase())).collect(Collectors.toList());
+            }
+            if (sub.equals("booster")) {
+                return tabCompleteBooster(sender, args, 1);
             }
             if (sub.equals("banco") || sub.equals("bank")) {
                 return Arrays.asList("depositar", "upar").stream()
@@ -1258,7 +1443,8 @@ public class ClanCommand implements CommandExecutor, TabCompleter {
                 return Arrays.asList("top", "declarar", "aceitar", "render-se");
             }
             if (sub.equals("admin")) {
-                return Arrays.asList("top", "arena", "evento", "guerra2x", "encerrartemporada");
+                return Arrays.asList("top", "arena", "evento", "guerra2x", "booster", "encerrartemporada").stream()
+                        .filter(s -> s.startsWith(args[1].toLowerCase())).collect(Collectors.toList());
             }
         }
 
@@ -1285,6 +1471,59 @@ public class ClanCommand implements CommandExecutor, TabCompleter {
                 return Arrays.asList("setspawn", "setexit", "iniciar", "parar", "status", "reload")
                         .stream().filter(s -> s.startsWith(args[2].toLowerCase())).collect(Collectors.toList());
             }
+        }
+
+        if (args.length >= 3 && args[0].equalsIgnoreCase("booster")) {
+            return tabCompleteBooster(sender, args, 1);
+        }
+
+        if (args.length >= 3 && args[0].equalsIgnoreCase("admin") && args[1].equalsIgnoreCase("booster")) {
+            return tabCompleteBooster(sender, args, 2);
+        }
+
+        return Collections.emptyList();
+    }
+
+    private List<String> tabCompleteBooster(CommandSender sender, String[] args, int actionIdx) {
+        boolean isAdmin = !(sender instanceof Player)
+                || sender.hasPermission("vclans.admin")
+                || sender.hasPermission("eclypseclans.admin");
+
+        if (args.length == actionIdx + 1) {
+            String prefixArg = args[actionIdx].toLowerCase(Locale.ROOT);
+            List<String> suggestions = new ArrayList<>();
+            if (isAdmin) {
+                suggestions.addAll(Arrays.asList("add", "set", "remove", "status", "list"));
+            }
+            for (Clan c : plugin.getClanManager().getAllClans()) {
+                suggestions.add(c.getName());
+            }
+            return suggestions.stream()
+                    .filter(s -> s.toLowerCase(Locale.ROOT).startsWith(prefixArg))
+                    .collect(Collectors.toList());
+        }
+
+        if (!isAdmin) {
+            return Collections.emptyList();
+        }
+
+        String act = args[actionIdx].toLowerCase(Locale.ROOT);
+        if (args.length == actionIdx + 2 && !act.equals("list") && !act.equals("listar")) {
+            return plugin.getClanManager().getAllClans().stream().map(Clan::getName)
+                    .filter(n -> n.toLowerCase(Locale.ROOT).startsWith(args[actionIdx + 1].toLowerCase(Locale.ROOT)))
+                    .collect(Collectors.toList());
+        }
+
+        if (args.length == actionIdx + 3 && (act.equals("add") || act.equals("set"))) {
+            return Arrays.asList("30m", "1h", "2h", "6h", "12h", "24h", "1d").stream()
+                    .filter(s -> s.startsWith(args[actionIdx + 2].toLowerCase(Locale.ROOT)))
+                    .collect(Collectors.toList());
+        }
+
+        if (args.length == actionIdx + 4 && (act.equals("add") || act.equals("set"))) {
+            return Arrays.asList("2x", "2.5x", "3x").stream()
+                    .filter(s -> s.startsWith(args[actionIdx + 3].toLowerCase(Locale.ROOT)))
+                    .collect(Collectors.toList());
         }
 
         return Collections.emptyList();

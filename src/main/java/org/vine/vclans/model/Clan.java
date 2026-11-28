@@ -23,6 +23,8 @@ public class Clan {
     private final ClanBank bank;
     private final ClanUpgrades upgrades;
     private volatile int seasonWarPoints;
+    private volatile double warBoosterMultiplier = 1.0;
+    private volatile long warBoosterExpiresAt = 0L;
     private volatile long lastTagChangeAt;
     private volatile String tagStyle = "";
     private final Set<UUID> allies;
@@ -129,6 +131,51 @@ public class Clan {
         } catch (ArithmeticException overflow) {
             this.seasonWarPoints = Integer.MAX_VALUE;
         }
+    }
+
+    public boolean hasActiveWarBooster() {
+        return warBoosterExpiresAt > System.currentTimeMillis() && warBoosterMultiplier > 1.0;
+    }
+
+    public double getActiveWarBoosterMultiplier() {
+        return hasActiveWarBooster() ? warBoosterMultiplier : 1.0;
+    }
+
+    public double getWarBoosterMultiplier() {
+        return warBoosterMultiplier;
+    }
+
+    public long getWarBoosterExpiresAt() {
+        return warBoosterExpiresAt;
+    }
+
+    public long getWarBoosterRemainingSeconds() {
+        long until = warBoosterExpiresAt;
+        long now = System.currentTimeMillis();
+        if (until <= now || warBoosterMultiplier <= 1.0) {
+            return 0L;
+        }
+        return Math.max(1L, (until - now + 999L) / 1000L);
+    }
+
+    public synchronized void setWarBooster(double multiplier, long expiresAtMs) {
+        if (multiplier <= 1.0 || expiresAtMs <= System.currentTimeMillis()) {
+            this.warBoosterMultiplier = 1.0;
+            this.warBoosterExpiresAt = 0L;
+            return;
+        }
+        this.warBoosterMultiplier = multiplier;
+        this.warBoosterExpiresAt = expiresAtMs;
+    }
+
+    public synchronized void loadWarBooster(double multiplier, long expiresAtMs) {
+        this.warBoosterMultiplier = Math.max(1.0, multiplier);
+        this.warBoosterExpiresAt = Math.max(0L, expiresAtMs);
+    }
+
+    public synchronized void clearWarBooster() {
+        this.warBoosterMultiplier = 1.0;
+        this.warBoosterExpiresAt = 0L;
     }
 
     public long getLastTagChangeAt() {

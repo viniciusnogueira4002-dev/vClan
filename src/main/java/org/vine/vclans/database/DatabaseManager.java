@@ -79,9 +79,14 @@ public abstract class DatabaseManager {
                     member_limit_level INT DEFAULT 0,
                     war_mult_level INT DEFAULT 0,
                     season_war_points INT DEFAULT 0,
+                    war_booster_mult DOUBLE DEFAULT 1.0,
+                    war_booster_until BIGINT DEFAULT 0,
                     FOREIGN KEY (clan_id) REFERENCES eclypse_clans(id) ON DELETE CASCADE
                 );
             """);
+
+            try { stmt.executeUpdate("ALTER TABLE eclypse_clan_economy ADD COLUMN war_booster_mult DOUBLE DEFAULT 1.0;"); } catch (SQLException ignored) {}
+            try { stmt.executeUpdate("ALTER TABLE eclypse_clan_economy ADD COLUMN war_booster_until BIGINT DEFAULT 0;"); } catch (SQLException ignored) {}
 
             // Tabela de Alianças
             stmt.executeUpdate("""

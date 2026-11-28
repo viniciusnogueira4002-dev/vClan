@@ -121,6 +121,9 @@ public class ClanRepository {
                     clan.getUpgrades().setMemberLimitLevel(rs.getInt("member_limit_level"));
                     clan.getUpgrades().setWarMultiplierLevel(rs.getInt("war_mult_level"));
                     clan.setSeasonWarPoints(rs.getInt("season_war_points"));
+                    double boosterMult = getDoubleSafe(rs, "war_booster_mult");
+                    long boosterUntil = getLongSafe(rs, "war_booster_until");
+                    clan.loadWarBooster(boosterMult <= 0.0 ? 1.0 : boosterMult, boosterUntil);
                 }
             }
         } catch (SQLException e) {
@@ -285,8 +288,8 @@ public class ClanRepository {
 
     public void saveEconomy(Clan clan) {
         String sql = """
-            INSERT INTO eclypse_clan_economy (clan_id, bank_tp, bank_money, tp_mult_level, money_mult_level, member_limit_level, war_mult_level, season_war_points)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            INSERT INTO eclypse_clan_economy (clan_id, bank_tp, bank_money, tp_mult_level, money_mult_level, member_limit_level, war_mult_level, season_war_points, war_booster_mult, war_booster_until)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(clan_id) DO UPDATE SET
                 bank_tp = excluded.bank_tp,
                 bank_money = excluded.bank_money,
@@ -294,7 +297,9 @@ public class ClanRepository {
                 money_mult_level = excluded.money_mult_level,
                 member_limit_level = excluded.member_limit_level,
                 war_mult_level = excluded.war_mult_level,
-                season_war_points = excluded.season_war_points;
+                season_war_points = excluded.season_war_points,
+                war_booster_mult = excluded.war_booster_mult,
+                war_booster_until = excluded.war_booster_until;
         """;
         ClanBank bank = clan.getBank();
         ClanUpgrades upgrades = clan.getUpgrades();
@@ -307,9 +312,11 @@ public class ClanRepository {
             ps.setInt(6, upgrades.getMemberLimitLevel());
             ps.setInt(7, upgrades.getWarMultiplierLevel());
             ps.setInt(8, clan.getSeasonWarPoints());
+            ps.setDouble(9, clan.getWarBoosterMultiplier());
+            ps.setLong(10, clan.getWarBoosterExpiresAt());
             ps.executeUpdate();
         } catch (SQLException e) {
-            String update = "UPDATE eclypse_clan_economy SET bank_tp=?, bank_money=?, tp_mult_level=?, money_mult_level=?, member_limit_level=?, war_mult_level=?, season_war_points=? WHERE clan_id=?";
+            String update = "UPDATE eclypse_clan_economy SET bank_tp=?, bank_money=?, tp_mult_level=?, money_mult_level=?, member_limit_level=?, war_mult_level=?, season_war_points=?, war_booster_mult=?, war_booster_until=? WHERE clan_id=?";
             try (Connection conn = db.getConnection(); PreparedStatement ps = conn.prepareStatement(update)) {
                 ps.setLong(1, bank.getTp());
                 ps.setDouble(2, bank.getMoney());
@@ -318,10 +325,12 @@ public class ClanRepository {
                 ps.setInt(5, upgrades.getMemberLimitLevel());
                 ps.setInt(6, upgrades.getWarMultiplierLevel());
                 ps.setInt(7, clan.getSeasonWarPoints());
-                ps.setString(8, clan.getId().toString());
+                ps.setDouble(8, clan.getWarBoosterMultiplier());
+                ps.setLong(9, clan.getWarBoosterExpiresAt());
+                ps.setString(10, clan.getId().toString());
                 int rows = ps.executeUpdate();
                 if (rows == 0) {
-                    String insert = "INSERT INTO eclypse_clan_economy (clan_id, bank_tp, bank_money, tp_mult_level, money_mult_level, member_limit_level, war_mult_level, season_war_points) VALUES (?, ?, ?, ?, ?, ?, ?, ?)";
+                    String insert = "INSERT INTO eclypse_clan_economy (clan_id, bank_tp, bank_money, tp_mult_level, money_mult_level, member_limit_level, war_mult_level, season_war_points, war_booster_mult, war_booster_until) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
                     try (PreparedStatement ins = conn.prepareStatement(insert)) {
                         ins.setString(1, clan.getId().toString());
                         ins.setLong(2, bank.getTp());
@@ -331,6 +340,8 @@ public class ClanRepository {
                         ins.setInt(6, upgrades.getMemberLimitLevel());
                         ins.setInt(7, upgrades.getWarMultiplierLevel());
                         ins.setInt(8, clan.getSeasonWarPoints());
+                        ins.setDouble(9, clan.getWarBoosterMultiplier());
+                        ins.setLong(10, clan.getWarBoosterExpiresAt());
                         ins.executeUpdate();
                     }
                 }

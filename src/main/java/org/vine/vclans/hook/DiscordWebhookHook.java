@@ -186,6 +186,43 @@ public class DiscordWebhookHook {
         dispatchWebhook(target, title, description, plainContent, COLOR_UPGRADE_RGB, uuidStr);
     }
 
+    public void logWarBooster(
+            String actionLabel,
+            String clanName,
+            String clanTag,
+            String actorName,
+            UUID actorUuid,
+            String multiplierLabel,
+            String durationLabel,
+            String remainingLabel
+    ) {
+        WebhookTarget target = this.bankTarget;
+        if (target == null || !target.enabled() || target.uri() == null || executor.isShutdown()) {
+            return;
+        }
+
+        String cleanAction = capLength(ColorUtil.strip(actionLabel), 32);
+        String cleanClan = capLength(ColorUtil.strip(clanName), 64);
+        String cleanTag = capLength(ColorUtil.strip(clanTag), 16);
+        String cleanActor = capLength(actorName == null ? "Console" : actorName, 32);
+        String cleanMult = capLength(ColorUtil.strip(multiplierLabel), 16);
+        String cleanDuration = capLength(ColorUtil.strip(durationLabel), 48);
+        String cleanRemaining = capLength(ColorUtil.strip(remainingLabel), 48);
+        String uuidStr = actorUuid != null ? actorUuid.toString() : "";
+
+        String title = "Booster de Guerra • " + cleanAction + " • [" + cleanTag + "] " + cleanClan;
+        String description = "**Origem:** " + sanitizeMarkdown(cleanActor)
+                + "\n**Multiplicador:** `" + sanitizeMarkdown(cleanMult) + "`"
+                + "\n**Tempo Aplicado:** `" + sanitizeMarkdown(cleanDuration) + "`"
+                + "\n**Tempo Restante Total:** `" + sanitizeMarkdown(cleanRemaining) + "`";
+        String plainContent = "**[Booster • " + cleanTag + " | " + sanitizeMarkdown(cleanClan) + "]** "
+                + sanitizeMarkdown(cleanAction) + " por **" + sanitizeMarkdown(cleanActor)
+                + "** (`" + sanitizeMarkdown(cleanMult) + "`, aplicado: `" + sanitizeMarkdown(cleanDuration)
+                + "`, restante: `" + sanitizeMarkdown(cleanRemaining) + "`).";
+
+        dispatchWebhook(target, title, description, plainContent, COLOR_UPGRADE_RGB, uuidStr);
+    }
+
     private void dispatchWebhook(
             WebhookTarget target,
             String embedTitle,
